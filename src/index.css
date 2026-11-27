@@ -1,14 +1,59 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Neutral ink scale replaces cool slate: calmer, paper-like surfaces */
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f5;
+  --color-slate-200: #e7e7e9;
+  --color-slate-300: #d4d4d8;
+  --color-slate-400: #a1a1aa;
+  --color-slate-500: #71717a;
+  --color-slate-600: #52525b;
+  --color-slate-700: #3f3f46;
+  --color-slate-800: #27272a;
+  --color-slate-900: #18181b;
+  --color-slate-950: #09090b;
+
+  /* "Veil" pine: the only accent, reserved for protected / verified states */
+  --color-emerald-50: #f1f7f5;
+  --color-emerald-100: #ddede8;
+  --color-emerald-200: #bcdad1;
+  --color-emerald-300: #8fbfb1;
+  --color-emerald-400: #5e9e8c;
+  --color-emerald-500: #3f8270;
+  --color-emerald-600: #2f6f5e;
+  --color-emerald-700: #275b4e;
+  --color-emerald-800: #214a40;
+  --color-emerald-900: #1c3d35;
+  --color-emerald-950: #0e211c;
+  --color-teal-600: #2f6f5e;
+  --color-teal-700: #275b4e;
 }
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tactile press feedback on every button (respects reduced motion below) */
+button {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-emerald-600);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .veil-scroll::-webkit-scrollbar {
@@ -48,6 +93,54 @@ body {
 .veil-fade-in { animation: veil-fade-in 180ms var(--ease-out-quint) both; }
 .veil-pop-in { animation: veil-pop-in 260ms var(--ease-out-expo) both; }
 
+/* Signature moment: sensitive text dissolves under the veil */
+@keyframes veil-dissolve {
+  0% { filter: blur(0); opacity: 1; }
+  100% { filter: blur(6px); opacity: 0; }
+}
+@keyframes veil-settle {
+  0% { opacity: 0; transform: translateY(3px) scale(0.92); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+.veil-token {
+  position: relative;
+  display: inline;
+}
+/* The original value floats over its placeholder and dissolves, so it never reserves layout space */
+.veil-token .veil-original {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: veil-dissolve 420ms var(--ease-out-quint) both;
+  animation-delay: var(--veil-delay, 0ms);
+}
+.veil-token .veil-pill {
+  animation: veil-settle 460ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--veil-delay, 0ms) + 160ms);
+}
+
+@keyframes veil-toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.veil-toast { animation: veil-toast-in 320ms var(--ease-out-expo) both; }
+
+@keyframes veil-shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.veil-shimmer {
+  background: linear-gradient(90deg, #f4f4f5 0%, #e7e7e9 50%, #f4f4f5 100%);
+  background-size: 200% 100%;
+  animation: veil-shimmer 1.6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .veil-fade-in, .veil-pop-in { animation: none; }
+  .veil-fade-in, .veil-pop-in, .veil-toast, .veil-shimmer,
+  .veil-token .veil-original, .veil-token .veil-pill { animation: none; }
+  .veil-token .veil-original { opacity: 0; }
+  button:active:not(:disabled) { transform: none; }
 }

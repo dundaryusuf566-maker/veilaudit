@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   Check,
   CloudOff,
   Copy,
@@ -36,6 +35,28 @@ function severityTextClass(severity: 'High' | 'Medium' | 'Low'): string {
   if (severity === 'High') return 'text-red-700';
   if (severity === 'Medium') return 'text-amber-700';
   return 'text-emerald-700';
+}
+
+function CountUp({ value }: { value: number }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setShown(value);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const duration = 900;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 4);
+      setShown(Math.round(value * eased));
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{shown}</>;
 }
 
 function scoreColor(score: number): string {
@@ -101,63 +122,52 @@ export function AuditReportPanel({
     URL.revokeObjectURL(url);
   };
 
-  // Calm executive empty state before first run
+  // Empty state: explain the sequence the user is about to run, then one clear action.
   if (!triage && !activeReport && !running) {
+    const steps: Array<{ title: string; where: string }> = [
+      { title: 'Veil personal details', where: 'On this device — Gemini Nano + local vault' },
+      { title: 'Triage the document', where: 'On-device when Nano is available' },
+      { title: 'Review clauses in depth', where: 'Gemini in the cloud, veiled text only' },
+      { title: 'Restore real names', where: 'Only in this browser' },
+    ];
     return (
-      <div className="py-12 px-6 sm:px-10 max-w-xl mx-auto flex flex-col items-start justify-center min-h-[480px]">
-        <p className="text-xs font-medium text-emerald-700 mb-3">
-          Zero-Leakage Hybrid Architecture
-        </p>
-        <h2 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-950 leading-[1.2] text-balance">
-          Audit sensitive agreements without exposing a single personal detail.
+      <div className="py-12 px-2 sm:px-6 max-w-[34rem] mx-auto flex flex-col justify-center min-h-[480px]">
+        <h2 className="font-display text-[28px] sm:text-[32px] font-semibold tracking-[-0.025em] text-slate-950 leading-[1.12] text-balance">
+          Find the risky clauses. Keep the names to yourself.
         </h2>
-        <p className="mt-3 text-sm text-slate-600 leading-relaxed">
-          Your browser has already masked{' '}
-          <span className="font-semibold text-slate-900 tabular-nums">
-            {vaultCount} sensitive {vaultCount === 1 ? 'entity' : 'entities'}
+        <p className="mt-4 text-[15px] text-slate-600 leading-relaxed text-pretty">
+          <span className="font-medium text-slate-900 tabular-nums">
+            {vaultCount} personal {vaultCount === 1 ? 'detail is' : 'details are'}
           </span>{' '}
-          locally. Run the hybrid audit to evaluate risk, generate counter-clauses, and draft a
-          ready-to-send negotiation email.
+          already veiled on your device. The cloud reviews only the veiled text — names, IDs and
+          amounts reappear on your screen, nowhere else.
         </p>
 
-        <div className="mt-8 w-full border-t border-slate-200/80 pt-6 grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div>
-            <div className="text-xs font-mono text-slate-400">01</div>
-            <div className="text-sm font-semibold text-slate-900 mt-1">Mask On-Device</div>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Gemini Nano and the local vault replace PII before any network call.
-            </p>
-          </div>
-          <div>
-            <div className="text-xs font-mono text-slate-400">02</div>
-            <div className="text-sm font-semibold text-slate-900 mt-1">Cloud Redlines</div>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              App Check–verified Gemini Cloud analyzes only the anonymized clauses.
-            </p>
-          </div>
-          <div>
-            <div className="text-xs font-mono text-slate-400">03</div>
-            <div className="text-sm font-semibold text-slate-900 mt-1">Local Re-hydration</div>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Real names and amounts are restored solely inside your browser memory.
-            </p>
-          </div>
-        </div>
+        <ol className="mt-9 relative space-y-5 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+          {steps.map((step, idx) => (
+            <li key={step.title} className="relative flex items-start gap-4">
+              <span className="relative z-10 mt-px flex h-[23px] w-[23px] shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-medium tabular-nums text-slate-500 ring-1 ring-slate-200">
+                {idx + 1}
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-slate-900">{step.title}</div>
+                <div className="text-[13px] text-slate-500 mt-0.5">{step.where}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
 
-        <div className="mt-8 flex items-center gap-4">
+        <div className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-3">
           <button
             type="button"
             onClick={onRunAudit}
             disabled={!canRun}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#0B1220] text-white hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 h-10 px-5 rounded-full text-sm font-medium bg-slate-950 text-white shadow-[0_1px_2px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-slate-800 disabled:opacity-40 cursor-pointer whitespace-nowrap"
           >
             <Play className="w-3.5 h-3.5 fill-current" />
             <span>Run Hybrid Audit</span>
-            <ArrowRight className="w-3.5 h-3.5 opacity-70" />
           </button>
-          <span className="text-xs text-slate-500">
-            Zero bytes of raw PII leave this device.
-          </span>
+          <span className="text-[13px] text-slate-500">You can review the outgoing text first.</span>
         </div>
       </div>
     );
@@ -166,16 +176,16 @@ export function AuditReportPanel({
   // Clean loading skeleton matching report geometry
   if (running && !triage && !activeReport) {
     return (
-      <div className="space-y-6 py-4 animate-pulse">
+      <div className="space-y-6 py-4">
         <div className="space-y-2">
-          <div className="h-3 w-32 bg-slate-200 rounded" />
-          <div className="h-6 w-2/3 bg-slate-200 rounded" />
-          <div className="h-4 w-full bg-slate-100 rounded" />
+          <div className="h-3 w-32 veil-shimmer rounded" />
+          <div className="h-6 w-2/3 veil-shimmer rounded" />
+          <div className="h-4 w-full veil-shimmer rounded" />
         </div>
         <div className="border-t border-slate-200/80 pt-6 space-y-4">
-          <div className="h-24 w-full bg-slate-100 rounded-xl" />
-          <div className="h-24 w-full bg-slate-100 rounded-xl" />
-          <div className="h-24 w-full bg-slate-100 rounded-xl" />
+          <div className="h-24 w-full veil-shimmer rounded-xl" />
+          <div className="h-24 w-full veil-shimmer rounded-xl" />
+          <div className="h-24 w-full veil-shimmer rounded-xl" />
         </div>
       </div>
     );
@@ -189,7 +199,11 @@ export function AuditReportPanel({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>On-Device Triage</span>
+                <span>
+                  {triage.inferenceSource === 'in_cloud'
+                    ? 'Triage · cloud, veiled text'
+                    : 'Triage · on this device'}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span className={`font-semibold ${severityTextClass(triage.urgency)}`}>
                   {triage.urgency} Urgency
@@ -240,7 +254,7 @@ export function AuditReportPanel({
                   <span
                     className={`font-display text-4xl font-bold tracking-tight tabular-nums ${scoreColor(activeReport.overallRiskScore)}`}
                   >
-                    {activeReport.overallRiskScore}
+                    <CountUp value={activeReport.overallRiskScore} />
                   </span>
                   <span className="text-sm font-mono text-slate-400">/100</span>
                 </div>

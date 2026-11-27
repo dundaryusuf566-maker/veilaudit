@@ -92,4 +92,37 @@ Total Billed: $8,445.00
 Insurance Adjustment: $1,920.00
 Balance Due Within 15 Days: $6,525.00 (Unpaid balances sent immediately to collections with 22% annual interest).`,
   },
+{
+    id: 'tr-konut-kira',
+    title: 'Konut Kira Sözleşmesi (TR)',
+    category: 'Kira Sözleşmesi',
+    description: 'Tahliye taahhüdü, iade edilmeyen depozito, habersiz giriş ve TBK sınırını aşan kira artışı içerir.',
+    recommendedRole: 'tenant',
+    recommendedJurisdiction: 'TR',
+    content: `KONUT KİRA SÖZLEŞMESİ
+
+Kiraya Veren: Mehmet Kaya (T.C. Kimlik No: 10000000146, Tel: 0532 555 01 92)
+Kiracı: Ayşe Nur Yılmaz (Doğum Tarihi: 14.03.1994, e-posta: aysenur.yilmaz@posta.com.tr)
+Kiralanan: Caferağa Mah. Moda Cad. No: 12/4 D:3 Kadıköy/İstanbul
+Yönetim: Yıldız Gayrimenkul Ltd. Şti.
+Ödeme Hesabı: TR33 0006 1005 1978 6457 8413 26
+
+1. KİRA BEDELİ VE ARTIŞ
+Aylık kira bedeli 25.000 TL'dir. Kira bedeli her yıl kiraya verenin belirleyeceği oranda, en az %60 oranında artırılır.
+
+2. DEPOZİTO
+Kiracı 75.000 TL depozito öder. Depozito hiçbir koşulda iade edilmez ve temizlik bedeli olarak mahsup edilir.
+
+3. KİRALANANA GİRİŞ
+Kiraya veren veya yetkilendirdiği kişiler, kiralanana önceden haber vermeksizin her zaman girebilir.
+
+4. TAHLİYE TAAHHÜDÜ VE CEZAİ ŞART
+Kiracı, sözleşmenin imzası ile birlikte tarihsiz bir tahliye taahhüdü verir. Kiracının sözleşmeyi erken feshetmesi halinde 12 aylık kira bedeli tutarında cezai şart ödenir.
+
+5. ONARIMLAR
+Kullanımdan kaynaklanan olağan aşınmalar dahil tüm onarım ve tadilat masrafları kiracıya aittir.
+
+6. SÜRE
+Sözleşme süresi 1 yıl olup, taraflardan biri 3 ay önceden yazılı bildirimde bulunmadıkça kendiliğinden aynı şartlarla uzar.`,
+  },
 ];

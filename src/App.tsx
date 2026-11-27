@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ import {
 import { AuditReportPanel } from './components/AuditReportPanel';
 import { PipelineTelemetryBar } from './components/PipelineTelemetryBar';
 import { VeilAuditLogo } from './components/VeilAuditLogo';
+import { VeiledDocument } from './components/VeiledDocument';
+import { Toast } from './components/Toast';
 import {
   JURISDICTION_LABELS,
   ROLE_LABELS,
@@ -97,6 +100,9 @@ export function App() {
     resolve: (approved: boolean) => void;
   } | null>(null);
   const [pendingRerun, setPendingRerun] = useState<boolean>(false);
+  const [docView, setDocView] = useState<'original' | 'veiled'>('original');
+  const [veilPlayKey, setVeilPlayKey] = useState<number>(0);
+  const dismissToast = useCallback(() => setFileNotice(null), []);
   const [auditOutput, setAuditOutput] = useState<FullHybridAuditOutput | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -273,6 +279,9 @@ export function App() {
   const handleRunAudit = async () => {
     if (!documentText.trim() || running) return;
     setRunning(true);
+    setInspectorTab('document');
+    setDocView('veiled');
+    setVeilPlayKey((k) => k + 1);
     try {
       const output = await runHybridDocumentAudit(documentText, {
         simulateOffline,
@@ -356,7 +365,7 @@ export function App() {
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full w-64 bg-[#F8FAFC] border-r border-slate-200/80">
+    <div className="flex flex-col h-full w-64 bg-[#FAFAFA] border-r border-slate-200/80">
       {/* Brand Mark */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200/70 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -504,7 +513,7 @@ export function App() {
       </div>
 
       {/* Quiet Runtime & Session Controls Footer */}
-      <div className="px-4 py-4 border-t border-slate-200/70 space-y-3 shrink-0 bg-[#F8FAFC]">
+      <div className="px-4 py-4 border-t border-slate-200/70 space-y-3 shrink-0 bg-[#FAFAFA]">
         <div className="space-y-1 text-[11px] text-slate-500 px-1">
           <div className="flex items-center justify-between gap-2">
             <span>On-Device</span>
@@ -639,7 +648,7 @@ export function App() {
               type="button"
               onClick={handleRunAudit}
               disabled={running || !documentText.trim()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#0B1220] text-white hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-neutral-900 text-white hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{running ? 'Auditing…' : 'Run Hybrid Audit'}</span>
@@ -647,39 +656,10 @@ export function App() {
           </div>
         </header>
 
-        {/* Notice Strip (Local PDF / Photo OCR / Shred Confirmation) */}
-        {fileNotice && (
-          <div
-            role={fileNotice.kind === 'error' ? 'alert' : 'status'}
-            className={`px-5 sm:px-8 py-2.5 border-b text-xs flex items-center justify-between gap-3 shrink-0 ${
-              fileNotice.kind === 'error'
-                ? 'bg-red-50 border-red-200/80 text-red-800'
-                : 'bg-emerald-50/80 border-emerald-200/80 text-emerald-900'
-            }`}
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              {fileNotice.kind === 'error' ? (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              )}
-              <span className="truncate sm:whitespace-normal">{fileNotice.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setFileNotice(null)}
-              aria-label="Dismiss notice"
-              className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Calm 2-Pane Executive Split: Left (Document / Vault / Proof) + Right (Dominant Audit Report) */}
         <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 min-h-0 xl:overflow-hidden">
           {/* Left Pane: Tabbed Privacy Workbench (45% width on desktop) */}
-          <section className="xl:col-span-5 flex flex-col border-b xl:border-b-0 xl:border-r border-slate-200/80 bg-[#FCFDFF] xl:min-h-0 xl:h-full">
+          <section className="xl:col-span-5 flex flex-col border-b xl:border-b-0 xl:border-r border-slate-200/80 bg-white xl:min-h-0 xl:h-full">
             {/* Segmented Tab Switcher */}
             <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-200/70 flex items-center justify-between gap-3 shrink-0">
               <div
@@ -752,16 +732,48 @@ export function App() {
                   <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
                     <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
                       <Lock className="w-3.5 h-3.5 text-emerald-600" />
-                      Stays strictly in browser RAM
+                      Stays in this browser
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setInspectorTab('vault')}
-                      className="text-emerald-700 hover:text-emerald-900 font-medium cursor-pointer whitespace-nowrap"
+                    <div
+                      role="radiogroup"
+                      aria-label="Document view"
+                      className="relative inline-grid grid-cols-2 p-0.5 rounded-lg bg-slate-100 text-[11px] font-medium"
                     >
-                      Review {activeRedaction.vault.length} masked →
-                    </button>
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-white shadow-xs ring-1 ring-slate-900/5 transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                        style={{ transform: docView === 'veiled' ? 'translateX(100%)' : 'translateX(0)' }}
+                      />
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={docView === 'original'}
+                        onClick={() => setDocView('original')}
+                        className={`relative z-10 px-2.5 py-1 cursor-pointer whitespace-nowrap ${docView === 'original' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}
+                      >
+                        Original
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={docView === 'veiled'}
+                        onClick={() => {
+                          setDocView('veiled');
+                          setVeilPlayKey((k) => k + 1);
+                        }}
+                        className={`relative z-10 px-2.5 py-1 cursor-pointer whitespace-nowrap ${docView === 'veiled' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}
+                      >
+                        What the cloud sees
+                      </button>
+                    </div>
                   </div>
+                  {docView === 'veiled' ? (
+                    <VeiledDocument
+                      text={documentText}
+                      vault={activeRedaction.vault}
+                      playKey={veilPlayKey}
+                    />
+                  ) : (
                   <textarea
                     value={documentText}
                     onChange={(e) => {
@@ -770,8 +782,9 @@ export function App() {
                     }}
                     aria-label="Sensitive source document"
                     placeholder="Paste a contract, lease, or hospital bill — or drag & drop a .pdf, .docx, photo (.png/.jpg), or .txt file here..."
-                    className="flex-1 min-h-[360px] w-full p-4 text-[13px] font-mono text-slate-800 leading-relaxed bg-transparent focus:outline-none resize-none"
+                    className="flex-1 min-h-[360px] w-full p-4 text-[13px] font-mono text-slate-800 leading-[1.9] bg-transparent focus:outline-none resize-none"
                   />
+                  )}
                   <div className="px-4 py-2.5 border-t border-slate-100 text-[11px] text-slate-400">
                     Drop a <span className="font-mono text-slate-500">.pdf</span>,{' '}
                     <span className="font-mono text-slate-500">.docx</span>, photo (
@@ -981,6 +994,8 @@ export function App() {
           </main>
         </div>
       </div>
+
+      <Toast toast={fileNotice} onDismiss={dismissToast} />
 
       {consentRequest && (
         <div

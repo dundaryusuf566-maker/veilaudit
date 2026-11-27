@@ -1,4 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+function Elapsed() {
+  const [start] = useState(() => performance.now());
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const t = setInterval(() => setNow(performance.now()), 100);
+    return () => clearInterval(t);
+  }, []);
+  return <>{((now - start) / 1000).toFixed(1)}s</>;
+}
 import { ChevronDown, ChevronUp, Cloud, Cpu, Lock, Minus } from 'lucide-react';
 import type { StageTelemetry } from '../lib/firebaseHybrid';
 
@@ -21,7 +31,7 @@ function sourceSummary(source: StageTelemetry['actualSource']): {
     case 'skipped':
       return { text: 'Skipped', tone: 'text-slate-400' };
     default:
-      return { text: 'Running…', tone: 'text-slate-500' };
+      return { text: 'Running…', tone: 'text-emerald-700' };
   }
 }
 
@@ -37,7 +47,7 @@ function shortStageLabel(stage: StageTelemetry): string {
     case 'redaction':
       return 'PII Vault';
     case 'triage':
-      return 'Local Triage';
+      return 'Triage';
     case 'cloud-audit':
       return 'Cloud Audit';
     case 'rehydration':
@@ -68,7 +78,7 @@ export function PipelineTelemetryBar({ stages, running }: PipelineTelemetryBarPr
           },
           {
             id: 'triage',
-            label: 'Local Triage',
+            label: 'Triage',
             requestedMode: 'PREFER_ON_DEVICE',
             actualSource: 'pending',
             latencyMs: 0,
@@ -101,7 +111,7 @@ export function PipelineTelemetryBar({ stages, running }: PipelineTelemetryBarPr
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
-          <span className="font-semibold text-slate-900">Hybrid Execution Trace</span>
+          <span className="font-medium text-slate-900">Where each step ran</span>
           <span aria-hidden="true" className="hidden sm:inline">
             ·
           </span>
@@ -109,13 +119,13 @@ export function PipelineTelemetryBar({ stages, running }: PipelineTelemetryBarPr
           {totalLatency > 0 && !running && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums text-slate-600">{totalLatency}ms total</span>
+              <span className="tabular-nums text-slate-600">{(totalLatency / 1000).toFixed(1)}s total</span>
             </>
           )}
           {running && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="text-emerald-700 font-medium">Executing stages…</span>
+              <span className="text-emerald-700 font-medium tabular-nums">Running · <Elapsed /></span>
             </>
           )}
         </div>
