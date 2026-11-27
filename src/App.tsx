@@ -730,7 +730,7 @@ export function App() {
                   }`}
                 >
                   <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                    <span className="hidden sm:inline-flex items-center gap-1.5 font-medium text-slate-700">
                       <Lock className="w-3.5 h-3.5 text-emerald-600" />
                       Stays in this browser
                     </span>
@@ -763,7 +763,8 @@ export function App() {
                         }}
                         className={`relative z-10 px-2.5 py-1 cursor-pointer whitespace-nowrap ${docView === 'veiled' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'}`}
                       >
-                        What the cloud sees
+                        <span className="sm:hidden">Veiled</span>
+                        <span className="hidden sm:inline">What the cloud sees</span>
                       </button>
                     </div>
                   </div>

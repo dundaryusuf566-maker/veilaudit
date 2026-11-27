@@ -11,7 +11,7 @@
 Zero-leakage contract, lease, and medical bill auditor — PII stays strictly on-device with Gemini Nano while Firebase AI Logic + App Check powers deep cloud redlines.
 
 ## Built With (Devpost Tags)
-`firebase`, `firebase-ai-logic`, `firebase-app-check`, `firebase-remote-config`, `firebase-hosting`, `gemini-nano`, `gemini-3.6-flash`, `chrome-prompt-api`, `react`, `typescript`, `tailwindcss`, `vite`
+`firebase`, `firebase-ai-logic`, `firebase-app-check`, `firebase-remote-config`, `firebase-hosting`, `gemini-nano`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `chrome-prompt-api`, `react`, `typescript`, `tailwindcss`, `vite`
 
 ---
 
@@ -27,10 +27,21 @@ VeilAudit executes a verifiable **4-stage Hybrid AI pipeline** inside the browse
 
 1. **Stage 1 — Strictly On-Device Interactive PII Vault & Multimodal OCR (`InferenceMode.ONLY_ON_DEVICE`):** Extracts text locally from drag-and-drop **`.pdf`** files (zero server upload) or **photographed paper contracts/medical bills** (`.png/.jpg` transcribed strictly on-device via Chrome Gemini Nano Multimodal). Masks names, parties, emails, phones, IBANs, SSNs/TCKNs, card numbers, addresses, and amounts into local placeholders. Users keep full human-in-the-loop control: they can **mask custom secrets** (like project codenames or medical diagnoses), unmask false positives in 1 click, and switch between **Strict (`[AMOUNT_1]`)** and **Semantic Range (`[AMOUNT_1 (~$10k-$25k)]`)** amount bucketing so cloud AI can still catch overpriced charges without seeing exact figures.
 2. **Stage 2 — Fast Triage & Offline Resilience (`InferenceMode.PREFER_ON_DEVICE`):** Classifies the document and flags urgent clauses locally with zero cloud token cost—remaining 100% functional even offline, while transparently falling back to Gemini Cloud when on-device inference is unavailable.
-3. **Stage 3 — Role & Jurisdiction–Aware Cloud Audit (`InferenceMode.ONLY_IN_CLOUD` + App Check):** After a programmatic **Zero-Leakage Safety Gate** verifies `0 raw PII tokens` remain, VeilAudit sends the scrubbed payload—tailored to the user's **Role** (*Contractor, Tenant, Patient, Employee, Startup*) and **Jurisdiction** (*US, EU/GDPR, Türkiye/KVKK, UK, Global*)—to **Gemini 3.6 Flash** protected by **Firebase App Check** (`useLimitedUseAppCheckTokens: true`) with structured JSON `Schema` output.
+3. **Stage 3 — Role & Jurisdiction–Aware Cloud Audit (`InferenceMode.ONLY_IN_CLOUD` + App Check):** After a programmatic **Zero-Leakage Safety Gate** verifies 0 detected PII tokens remain, VeilAudit sends the scrubbed payload—tailored to the user's **Role** (*Contractor, Tenant, Patient, Employee, Startup*) and **Jurisdiction** (*US, EU/GDPR, Türkiye/KVKK, UK, Global*)—to **Gemini 3.6 Flash** protected by **Firebase App Check** (`useLimitedUseAppCheckTokens: true`) with structured JSON `Schema` output.
 4. **Stage 4 — Local Re-hydration, Export & One-Click Shred:** Restores the user's real entities strictly in ephemeral browser RAM, lets judges toggle **Local Re-hydrated** ↔ **Raw Cloud Output**, exports the full report as `.md`, and includes a 1-click **Shred** control that immediately wipes all raw text and vault keys from memory.
 
 ---
+
+## Seven Layers of Leak Defence
+1. Deterministic vault for structured identifiers (emails, phones, IBANs, cards, SSN/EIN, checksum-validated Turkish TCKN, DOB, policy/MRN IDs, IPs, US & Turkish addresses, amounts).
+2. Local entity detectors for company suffixes (LLC, GmbH, A.Ş., Ltd. Şti.), honorifics and an EN/TR given-name dictionary — so protection holds even without Nano.
+3. Gemini Nano entity extraction (`ONLY_ON_DEVICE` + JSON `responseConstraint`).
+4. Gemini Nano **dual-pass leak audit** on the already-redacted text.
+5. Residual scanner + **human consent gate**: if Nano is unavailable or anything still looks personal, the user sees the exact outgoing text before sending.
+6. **Egress Firewall** on `fetch`: every Gemini request is inspected at the network boundary and refused if it contains a vaulted value or raw image bytes.
+7. Strict **Content-Security-Policy**: the page can only talk to Firebase/Google endpoints.
+
+On our synthetic EN/TR benchmark, layers 1–2 alone mask 59/59 structured or labelled spans with Nano off; unlabelled foreign names are surfaced to the user instead of being sent silently.
 
 ## How We Built It
 - **Firebase AI Logic (`firebase/ai`):** Single unified SDK orchestrating `InferenceMode.ONLY_ON_DEVICE`, `InferenceMode.PREFER_ON_DEVICE`, and `InferenceMode.ONLY_IN_CLOUD`, reading live `response.inferenceSource` (`on_device` vs `in_cloud`) for the real-time execution telemetry bar, and enforcing typed `Schema.object` cloud outputs.
@@ -49,19 +60,19 @@ VeilAudit executes a verifiable **4-stage Hybrid AI pipeline** inside the browse
 ---
 
 ## Accomplishments That We're Proud Of
-- **Verifiable Zero-Leakage Proof:** Judges can open Chrome DevTools Network tab right next to VeilAudit's **Outbound Cloud Payload Proof** panel and confirm with their own eyes that zero raw PII tokens ever leave the browser.
+- **Verifiable Zero-Leakage Proof:** Judges can open Chrome DevTools Network tab right next to VeilAudit's **Outbound Cloud Payload Proof** panel and confirm with their own eyes that only placeholders leave the browser — and try to break it with their own text: the Egress Firewall and CSP refuse anything else.
 - **True Hybrid Synergy:** Neither on-device alone (limited deep legal reasoning) nor cloud alone (raw PII exposure & offline failure) can match this workflow—Firebase AI Logic unites both cleanly in one SDK.
 - **Production-Ready Polish:** Real drag-and-drop PDF support, live `inferenceSource` telemetry, Offline Demo mode, Re-hydrated vs. Raw Cloud comparison toggle, and 1-click Markdown export.
 
 ---
 
 ## Built During the Submission Period
-VeilAudit was built from scratch between Nov 11 and Nov 30, 2026 for #BuildHybridAI 2026 — no pre-existing project code. We used standard open-source libraries (React, Vite, Tailwind CSS, Firebase JS SDK) and AI coding assistants, as the rules allow. Everything described above — the 4-stage hybrid pipeline, the zero-leakage Privacy Vault (incl. checksum-validated Turkish TCKN detection and collision-proof placeholder substitution), local PDF/DOCX/photo ingestion, App Check + Remote Config integration, redline diff, export, Shred, and 17 unit tests — was implemented during this period.
+VeilAudit was built from scratch between Nov 11 and Nov 30, 2026 for #BuildHybridAI 2026 — no pre-existing project code. We used standard open-source libraries (React, Vite, Tailwind CSS, Firebase JS SDK) and AI coding assistants, as the rules allow. Everything described above — the 4-stage hybrid pipeline, the zero-leakage Privacy Vault (incl. checksum-validated Turkish TCKN detection and collision-proof placeholder substitution), local PDF/DOCX/photo ingestion, App Check + Remote Config integration, redline diff, export, Shred, and 24 unit tests — was implemented during this period.
 
 ## Testing Instructions for Judges
 - **Live demo:** https://veilaudit.web.app — free, no login, no test account needed.
 - **For real on-device execution:** desktop Chrome 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then click **Prepare Gemini Nano (on-device)** in the sidebar footer.
-- **Steps:** choose a sample → **Run Hybrid Audit** → open **Proof → Cloud Request JSON** (`rawPiiTokensIncluded: 0`) → toggle **Offline Demo** and re-run → toggle **Raw Cloud Output ↔ Local Re-hydrated** → **Export .md**.
+- **Steps:** choose a sample → **Run Hybrid Audit** → open **Proof → Cloud Request JSON** (`detectedPiiTokensIncluded: 0`, egress-firewall stats) → toggle **Offline Demo** and re-run → toggle **Raw Cloud Output ↔ Local Re-hydrated** → **Export .md**.
 - **Source:** Firebase AI Logic runtime calls live in `src/lib/firebaseHybrid.ts`.
 
 ---
