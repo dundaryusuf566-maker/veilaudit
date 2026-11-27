@@ -25,7 +25,7 @@ export function buildAuditMarkdownReport(input: MarkdownReportInput): string {
   lines.push(`- **Generated:** ${new Date().toISOString()}`);
   lines.push(`- **Report Mode:** ${modeLabel}`);
   lines.push(
-    `- **Privacy Gate:** ${input.zeroLeakageVerified ? 'Verified (0 raw PII tokens leaked)' : 'Warning'} · ${input.maskedEntityCount} entities vaulted on-device`
+    `- **Privacy Gate:** ${input.zeroLeakageVerified ? 'Verified (0 detected PII tokens in the outbound payload)' : 'Warning'} · ${input.maskedEntityCount} entities vaulted on-device`
   );
   lines.push('');
 

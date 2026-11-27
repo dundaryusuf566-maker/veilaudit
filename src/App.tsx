@@ -36,6 +36,7 @@ import {
   type AuditJurisdiction,
   type AuditPerspectiveRole,
   type ChromeNanoAvailability,
+  type CloudConsentContext,
   type FullHybridAuditOutput,
   type HybridRuntimeStatus,
 } from './lib/firebaseHybrid';
@@ -91,6 +92,11 @@ export function App() {
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [runtime, setRuntime] = useState<HybridRuntimeStatus | null>(null);
   const [nanoProgress, setNanoProgress] = useState<number | null>(null);
+  const [consentRequest, setConsentRequest] = useState<{
+    ctx: CloudConsentContext;
+    resolve: (approved: boolean) => void;
+  } | null>(null);
+  const [pendingRerun, setPendingRerun] = useState<boolean>(false);
   const [auditOutput, setAuditOutput] = useState<FullHybridAuditOutput | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -273,6 +279,8 @@ export function App() {
         role,
         jurisdiction,
         redactionOptions,
+        confirmCloud: (ctx) =>
+          new Promise<boolean>((resolve) => setConsentRequest({ ctx, resolve })),
       });
       setAuditOutput(output);
       const refreshed = await initializeHybridFirebase();
@@ -289,6 +297,40 @@ export function App() {
       setRunning(false);
     }
   };
+
+  const addCustomTerms = (terms: string[]) => {
+    const cleaned = terms.map((t) => t.trim()).filter((t) => t.length >= 2);
+    if (cleaned.length === 0) return;
+    setCustomMaskTerms((prev) => {
+      const next = [...prev];
+      for (const t of cleaned) {
+        if (!next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t);
+      }
+      return next;
+    });
+    setUnmaskedValues((prev) =>
+      prev.filter((v) => !cleaned.some((t) => t.toLowerCase() === v.toLowerCase()))
+    );
+    setAuditOutput(null);
+  };
+
+  const resolveConsent = (decision: 'send' | 'local' | 'mask') => {
+    if (!consentRequest) return;
+    if (decision === 'mask') {
+      addCustomTerms(consentRequest.ctx.residualWarnings);
+      setPendingRerun(true);
+    }
+    consentRequest.resolve(decision === 'send');
+    setConsentRequest(null);
+  };
+
+  useEffect(() => {
+    if (pendingRerun && !running) {
+      setPendingRerun(false);
+      void handleRunAudit();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingRerun, running, redactionOptions]);
 
   const handlePrepareNano = async () => {
     if (nanoProgress !== null) return;
@@ -772,6 +814,27 @@ export function App() {
                     </button>
                   </form>
 
+                  {liveLocalRedaction.residualWarnings.length > 0 && (
+                    <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 space-y-2">
+                      <div className="text-xs font-medium text-amber-900">
+                        Looks personal but isn&apos;t masked yet — click to mask:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {liveLocalRedaction.residualWarnings.map((w) => (
+                          <button
+                            key={w}
+                            type="button"
+                            onClick={() => addCustomTerms([w])}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-300/80 bg-white text-[11px] font-mono text-amber-900 hover:border-amber-500 transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            {w}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Vault Table */}
                   {activeRedaction.vault.length === 0 ? (
                     <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
@@ -847,9 +910,19 @@ export function App() {
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {activeRedaction.zeroLeakageVerified
-                          ? 'Zero-Leakage Verified: 0 raw PII tokens in payload.'
+                          ? 'Zero-Leakage Verified: 0 detected PII tokens in payload · egress firewall armed.'
                           : `Safety Gate Warning: ${activeRedaction.leakedValues.length} unmasked tokens.`}
                       </p>
+                      {auditOutput && (
+                        <p className="text-[11px] font-mono text-slate-400 mt-1 tabular-nums">
+                          Egress firewall: {auditOutput.egress.inspected} AI request
+                          {auditOutput.egress.inspected === 1 ? '' : 's'} inspected ·{' '}
+                          {auditOutput.egress.blocked} blocked · consent {auditOutput.consent}
+                          {auditOutput.nanoSecondPassAdded > 0
+                            ? ` · Nano dual-pass +${auditOutput.nanoSecondPassAdded}`
+                            : ''}
+                        </p>
+                      )}
                     </div>
                     <div className="inline-flex self-start sm:self-auto p-0.5 rounded-lg bg-slate-100 text-xs shrink-0">
                       <button
@@ -908,6 +981,79 @@ export function App() {
           </main>
         </div>
       </div>
+
+      {consentRequest && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="consent-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[2px] veil-fade-in"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 overflow-hidden veil-pop-in">
+            <div className="px-5 pt-5 pb-3 space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 bg-amber-50 ring-1 ring-amber-200 rounded-full px-2 py-0.5">
+                <ShieldCheck className="w-3 h-3" />
+                Review before anything leaves this device
+              </div>
+              <h2 id="consent-title" className="font-display text-base font-semibold text-slate-950">
+                {consentRequest.ctx.reason === 'residual-warnings'
+                  ? 'A few phrases still look personal'
+                  : 'Gemini Nano is not available on this browser'}
+              </h2>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                {consentRequest.ctx.reason === 'residual-warnings'
+                  ? 'Your document was redacted locally, but the residual scanner flagged the phrases below. Mask them, or confirm they are safe to send.'
+                  : 'Names without labels can only be caught by on-device AI. Please glance at the redacted text below — this is exactly what the cloud model would receive.'}
+              </p>
+            </div>
+
+            {consentRequest.ctx.residualWarnings.length > 0 && (
+              <div className="px-5 pb-3 flex flex-wrap gap-1.5">
+                {consentRequest.ctx.residualWarnings.map((w) => (
+                  <span
+                    key={w}
+                    className="px-2 py-0.5 rounded-md bg-amber-50 ring-1 ring-amber-200 text-[11px] font-mono text-amber-900"
+                  >
+                    {w}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <pre className="mx-5 mb-4 max-h-56 overflow-auto veil-scroll rounded-xl bg-slate-50 ring-1 ring-slate-200/80 p-3 text-[11px] leading-relaxed font-mono text-slate-700 whitespace-pre-wrap">
+              {consentRequest.ctx.redactedText.slice(0, 2400)}
+              {consentRequest.ctx.redactedText.length > 2400 ? '\n…' : ''}
+            </pre>
+
+            <div className="px-5 py-4 border-t border-slate-100 bg-slate-50/60 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => resolveConsent('local')}
+                className="px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
+              >
+                Keep everything on-device
+              </button>
+              {consentRequest.ctx.residualWarnings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => resolveConsent('mask')}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-amber-300 bg-white text-amber-900 hover:bg-amber-50 transition-colors cursor-pointer"
+                >
+                  Mask flagged &amp; re-run
+                </button>
+              )}
+              <button
+                type="button"
+                autoFocus
+                onClick={() => resolveConsent('send')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Send redacted payload
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

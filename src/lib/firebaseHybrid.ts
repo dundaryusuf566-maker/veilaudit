@@ -31,6 +31,12 @@ import {
   type RedactionOptions,
   type RedactionResult,
 } from './privacyVault';
+import {
+  clearEgressSecrets,
+  getEgressStats,
+  installEgressFirewall,
+  setEgressSecrets,
+} from './egressFirewall';
 
 export type AuditPerspectiveRole =
   | 'contractor'
@@ -111,6 +117,12 @@ export interface AuditReport {
   modelUsed: string;
 }
 
+export interface CloudConsentContext {
+  redactedText: string;
+  residualWarnings: string[];
+  reason: 'nano-unavailable' | 'residual-warnings';
+}
+
 export interface FullHybridAuditOutput {
   redaction: RedactionResult;
   triage: TriageResult;
@@ -120,6 +132,12 @@ export interface FullHybridAuditOutput {
   stages: StageTelemetry[];
   offlineOnly: boolean;
   cloudError?: string;
+  /** Network-boundary inspection results for this run. */
+  egress: { inspected: number; blocked: number };
+  /** Whether the user had to approve the outbound payload. */
+  consent: 'not-required' | 'approved' | 'declined';
+  /** Number of extra entities found by the on-device Nano leak-audit pass. */
+  nanoSecondPassAdded: number;
 }
 
 interface FirebaseConfigEnv {
@@ -283,6 +301,7 @@ export function isFirebaseConfigured(): boolean {
 }
 
 export async function initializeHybridFirebase(): Promise<HybridRuntimeStatus> {
+  installEgressFirewall();
   const cfg = readEnvConfig();
   cachedCloudModel = cfg.defaultCloudModel;
 
@@ -666,9 +685,17 @@ export async function runHybridDocumentAudit(
     role?: AuditPerspectiveRole;
     jurisdiction?: AuditJurisdiction;
     redactionOptions?: RedactionOptions;
+    /**
+     * Called before ANY cloud request when on-device semantic detection is
+     * unavailable or the residual scanner still sees something personal.
+     * Resolve `true` to send the redacted payload, `false` to keep everything local.
+     */
+    confirmCloud?: (ctx: CloudConsentContext) => Promise<boolean>;
   } = {}
 ): Promise<FullHybridAuditOutput> {
   const status = await initializeHybridFirebase();
+  installEgressFirewall();
+  const egressBefore = getEgressStats();
   const isOffline = Boolean(options.simulateOffline) || !status.online;
   const role: AuditPerspectiveRole = options.role ?? 'general';
   const jurisdiction: AuditJurisdiction = options.jurisdiction ?? 'GLOBAL';
@@ -736,18 +763,59 @@ export async function runHybridDocumentAudit(
     stage1Note = `Gemini Nano is ${status.chromeNanoAvailability} on this browser — deterministic local PII Vault enforced zero-leakage (raw PII is never sent to the cloud).`;
   }
 
-  const redaction = buildPrivacyVaultAndRedact(
+  let redaction = buildPrivacyVaultAndRedact(
     rawDocument,
     nanoCandidates,
     options.redactionOptions
   );
+
+  // Dual-pass leak audit: Gemini Nano re-reads the ALREADY-REDACTED text on-device
+  // and reports anything personal that the first pass missed.
+  let nanoSecondPassAdded = 0;
+  if (cachedAI && isNanoReady(status) && redaction.redactedText.trim()) {
+    try {
+      const auditModel = getGenerativeModel(cachedAI, {
+        mode: InferenceMode.ONLY_ON_DEVICE,
+        onDeviceParams: { promptOptions: { responseConstraint: ON_DEVICE_ENTITY_CONSTRAINT } },
+      });
+      const extra: OnDeviceEntityCandidate[] = [];
+      const rawLower = rawDocument.toLowerCase();
+      for (const chunk of chunkDocumentForOnDeviceScan(redaction.redactedText, 3200, 200, 4)) {
+        const res = await auditModel.generateContent(
+          [
+            'You are a privacy auditor. Bracketed tokens like [PARTY_1] are already anonymized — ignore them.',
+            'List any REMAINING personal names, company names, or street addresses in the text.',
+            'Return ONLY JSON: {"entities":[{"value":"exact text","category":"PARTY"|"ADDRESS"}]}. Return an empty list if none.',
+            '',
+            chunk,
+          ].join('\n')
+        );
+        for (const item of parseNanoEntityResponse(res.response.text())) {
+          if (!/\[[A-Z_]+_\d+/.test(item.value) && rawLower.includes(item.value.toLowerCase())) {
+            extra.push(item);
+          }
+        }
+      }
+      if (extra.length > 0) {
+        const before = redaction.vault.length;
+        nanoCandidates = [...nanoCandidates, ...extra];
+        redaction = buildPrivacyVaultAndRedact(rawDocument, nanoCandidates, options.redactionOptions);
+        nanoSecondPassAdded = Math.max(0, redaction.vault.length - before);
+      }
+    } catch {
+      // The second pass is best-effort; the egress firewall still guards the boundary.
+    }
+  }
+
   stages.push({
     id: 'redaction',
     label: 'On-Device PII Vault',
     requestedMode: 'ONLY_ON_DEVICE',
     actualSource: stage1Source,
     latencyMs: Math.max(1, Math.round(performance.now() - stage1Start)),
-    note: `${stage1Note} Vaulted ${redaction.vault.length} unique sensitive items.`,
+    note: `${stage1Note} Vaulted ${redaction.vault.length} unique sensitive items${
+      nanoSecondPassAdded > 0 ? ` (+${nanoSecondPassAdded} from Nano dual-pass leak audit)` : ''
+    }.`,
   });
 
   // Safety gate: NEVER send anything to cloud if zero-leakage check fails
@@ -758,6 +826,44 @@ export async function runHybridDocumentAudit(
     );
   }
 
+  // Arm the network-boundary egress firewall with every secret of this session.
+  const cloudInstructions = [
+    'You are VeilAudit, an elite legal & billing risk auditor.',
+    `Advocate specifically for the user's perspective: ${ROLE_LABELS[role]}.`,
+    `Jurisdiction & regulatory lens: ${JURISDICTION_LABELS[jurisdiction]}.`,
+    `Language requirement: Write your entire analysis (verdict, clauseTitle, riskExplanation, suggestedCounterClause, and negotiationEmailDraft) strictly in ${detectedLang.label} to match the document language, while keeping enum severity values as "High"|"Medium"|"Low".`,
+    'The document below was scrubbed on-device. Keep all placeholders (including any semantic band like [AMOUNT_1 (~$10k-$25k)] or [PARTY_1]) verbatim in your response so the client can re-hydrate them locally.',
+    'For every finding, quote the exact risky clause verbatim in quotedSnippet so the client can render an accurate word-level redline diff against your suggestedCounterClause.',
+    'Identify 3 to 5 concrete high-impact risks, unfair terms, or billing errors tailored to this role and jurisdiction, with specific counter-clauses and a ready-to-send negotiation email.',
+  ].join('\n');
+  const triageInstructions = [
+    `Classify this anonymized document and return ONLY compact JSON. Write all text values strictly in ${detectedLang.label} (keep urgency as "Low"|"Medium"|"High"):`,
+    '{"documentType":"...","urgency":"Low"|"Medium"|"High","executiveSummary":"...","quickRedFlags":["..."]}',
+  ].join('\n');
+  setEgressSecrets(
+    [
+      ...redaction.vault.map((v) => v.originalValue),
+      ...(options.redactionOptions?.customMaskTerms ?? []),
+    ],
+    [cloudInstructions, triageInstructions]
+  );
+
+  // Human-in-the-loop consent before the first byte goes to the cloud.
+  let consent: FullHybridAuditOutput['consent'] = 'not-required';
+  let cloudAllowed = !isOffline && Boolean(cachedAI);
+  if (cloudAllowed && options.confirmCloud) {
+    const nanoReady = isNanoReady(status);
+    if (!nanoReady || redaction.residualWarnings.length > 0) {
+      const approved = await options.confirmCloud({
+        redactedText: redaction.redactedText,
+        residualWarnings: redaction.residualWarnings,
+        reason: redaction.residualWarnings.length > 0 ? 'residual-warnings' : 'nano-unavailable',
+      });
+      consent = approved ? 'approved' : 'declined';
+      cloudAllowed = approved;
+    }
+  }
+
   // -------------------------------------------------------------------------
   // STAGE 2: FAST TRIAGE & OFFLINE RESILIENCE (InferenceMode.PREFER_ON_DEVICE)
   // -------------------------------------------------------------------------
@@ -766,10 +872,10 @@ export async function runHybridDocumentAudit(
   let stage2Source: StageTelemetry['actualSource'] = 'local_engine';
   let stage2Note = 'Local deterministic offline triage completed.';
 
-  if (cachedAI && (isNanoReady(status) || !isOffline)) {
+  if (cachedAI && (isNanoReady(status) || cloudAllowed)) {
     try {
       const triageModel = getGenerativeModel(cachedAI, {
-        mode: isOffline ? InferenceMode.ONLY_ON_DEVICE : InferenceMode.PREFER_ON_DEVICE,
+        mode: cloudAllowed ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_ON_DEVICE,
         onDeviceParams: {
           promptOptions: { responseConstraint: ON_DEVICE_TRIAGE_CONSTRAINT },
         },
@@ -781,12 +887,7 @@ export async function runHybridDocumentAudit(
           },
         },
       });
-      const triagePrompt = [
-        `Classify this anonymized document and return ONLY compact JSON. Write all text values strictly in ${detectedLang.label} (keep urgency as "Low"|"Medium"|"High"):`,
-        '{"documentType":"...","urgency":"Low"|"Medium"|"High","executiveSummary":"...","quickRedFlags":["..."]}',
-        '',
-        redaction.redactedText.slice(0, 4000),
-      ].join('\n');
+      const triagePrompt = [triageInstructions, '', redaction.redactedText.slice(0, 4000)].join('\n');
 
       const res = await triageModel.generateContent(triagePrompt, { timeout: 30_000 });
       const parsed = JSON.parse(
@@ -835,17 +936,7 @@ export async function runHybridDocumentAudit(
   });
 
   // Construct exact outbound payload preview for DevTools / Judge inspection
-  const cloudPromptBody = [
-    'You are VeilAudit, an elite legal & billing risk auditor.',
-    `Advocate specifically for the user's perspective: ${ROLE_LABELS[role]}.`,
-    `Jurisdiction & regulatory lens: ${JURISDICTION_LABELS[jurisdiction]}.`,
-    `Language requirement: Write your entire analysis (verdict, clauseTitle, riskExplanation, suggestedCounterClause, and negotiationEmailDraft) strictly in ${detectedLang.label} to match the document language, while keeping enum severity values as "High"|"Medium"|"Low".`,
-    'The document below was scrubbed on-device. Keep all placeholders (including any semantic band like [AMOUNT_1 (~$10k-$25k)] or [PARTY_1]) verbatim in your response so the client can re-hydrate them locally.',
-    'For every finding, quote the exact risky clause verbatim in quotedSnippet so the client can render an accurate word-level redline diff against your suggestedCounterClause.',
-    'Identify 3 to 5 concrete high-impact risks, unfair terms, or billing errors tailored to this role and jurisdiction, with specific counter-clauses and a ready-to-send negotiation email.',
-    '',
-    redaction.redactedText,
-  ].join('\n');
+  const cloudPromptBody = [cloudInstructions, '', redaction.redactedText].join('\n');
 
   const cloudOutboundPayloadPreview = JSON.stringify(
     {
@@ -860,7 +951,10 @@ export async function runHybridDocumentAudit(
         onDeviceScanChunks: scanChunks.length,
         amountPrivacyMode: options.redactionOptions?.amountMode ?? 'strict',
       },
-      rawPiiTokensIncluded: 0,
+      detectedPiiTokensIncluded: 0,
+      egressFirewall: `armed — ${redaction.vault.length} vaulted secrets checked at the network boundary`,
+      residualWarnings: redaction.residualWarnings.length,
+      userConsent: consent,
       vaultedPlaceholders: redaction.vault.map((v) => v.placeholder),
       promptText: cloudPromptBody,
     },
@@ -883,6 +977,15 @@ export async function runHybridDocumentAudit(
       actualSource: 'skipped',
       latencyMs: 0,
       note: 'Skipped while offline — On-Device Redaction and Local Triage remain 100% functional.',
+    });
+  } else if (cachedAI && !cloudAllowed) {
+    stages.push({
+      id: 'cloud-audit',
+      label: 'Cloud Deep Risk Audit',
+      requestedMode: 'ONLY_IN_CLOUD',
+      actualSource: 'skipped',
+      latencyMs: 0,
+      note: 'Held on-device — you chose not to send the redacted payload. Nothing left this browser.',
     });
   } else if (!cachedAI) {
     cloudError =
@@ -984,7 +1087,16 @@ export async function runHybridDocumentAudit(
       : 'Waiting for cloud audit output to re-hydrate.',
   });
 
+  clearEgressSecrets();
+  const egressAfter = getEgressStats();
+
   return {
+    egress: {
+      inspected: egressAfter.inspected - egressBefore.inspected,
+      blocked: egressAfter.blocked - egressBefore.blocked,
+    },
+    consent,
+    nanoSecondPassAdded,
     redaction,
     triage,
     cloudReportAnonymized,

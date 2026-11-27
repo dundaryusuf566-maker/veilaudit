@@ -1,5 +1,10 @@
+import { EXTENDED_PATTERNS, scanResidualPii } from './piiPatterns';
+
 export type VaultEntityCategory =
   | 'PARTY'
+  | 'DOB'
+  | 'ID_NUMBER'
+  | 'IP'
   | 'EMAIL'
   | 'PHONE'
   | 'IBAN'
@@ -30,6 +35,8 @@ export interface RedactionResult {
   vault: VaultEntry[];
   leakedValues: string[];
   zeroLeakageVerified: boolean;
+  /** Heuristic "still looks personal" hits found in the redacted payload. */
+  residualWarnings: string[];
 }
 
 export interface OnDeviceEntityCandidate {
@@ -193,6 +200,7 @@ export function buildPrivacyVaultAndRedact(
       vault: [],
       leakedValues: [],
       zeroLeakageVerified: true,
+      residualWarnings: [],
     };
   }
 
@@ -244,6 +252,24 @@ export function buildPrivacyVaultAndRedact(
     }
   }
 
+  // 1b. Extended local detectors (org suffixes, name dictionary, TR addresses, DOB, IDs, IPs)
+  for (const spec of EXTENDED_PATTERNS) {
+    const regex = new RegExp(spec.regex.source, spec.regex.flags);
+    for (const match of rawDocument.matchAll(regex)) {
+      const value = normalizeCandidateValue(match[0]);
+      if (value.length < 3) continue;
+      const key = value.toLowerCase();
+      if (unmaskedSet.has(key)) continue;
+      if (!discovered.has(key)) {
+        discovered.set(key, {
+          originalValue: value,
+          category: spec.category,
+          source: 'deterministic',
+        });
+      }
+    }
+  }
+
   // 2. Merge semantic entities discovered by on-device Gemini Nano
   for (const cand of nanoCandidates) {
     const value = normalizeCandidateValue(cand.value);
@@ -267,6 +293,9 @@ export function buildPrivacyVaultAndRedact(
 
   const counters: Record<VaultEntityCategory, number> = {
     PARTY: 0,
+    DOB: 0,
+    ID_NUMBER: 0,
+    IP: 0,
     EMAIL: 0,
     PHONE: 0,
     IBAN: 0,
@@ -316,11 +345,17 @@ export function buildPrivacyVaultAndRedact(
 
   const leakedValues = verifyZeroLeakage(redactedText, vault);
 
+  const unmaskedLower = new Set(Array.from(unmaskedSet));
+  const residualWarnings = scanResidualPii(redactedText).filter(
+    (w) => !unmaskedLower.has(w.toLowerCase())
+  );
+
   return {
     redactedText,
     vault,
     leakedValues,
     zeroLeakageVerified: leakedValues.length === 0,
+    residualWarnings,
   };
 }
 
@@ -372,6 +407,9 @@ export function parseNanoEntityResponse(rawText: string): OnDeviceEntityCandidat
   if (!rawText.trim()) return [];
   const validCategories = new Set<VaultEntityCategory>([
     'PARTY',
+    'DOB',
+    'ID_NUMBER',
+    'IP',
     'EMAIL',
     'PHONE',
     'IBAN',

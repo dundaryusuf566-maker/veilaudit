@@ -8,7 +8,7 @@
     "dev": "vite --port 5173",
     "build": "vite build",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/privacyVault.test.ts src/lib/localPdfExtract.test.ts src/lib/localDocxExtract.test.ts src/lib/redlineDiff.test.ts",
+    "test": "tsx --test src/lib/privacyVault.test.ts src/lib/localPdfExtract.test.ts src/lib/localDocxExtract.test.ts src/lib/redlineDiff.test.ts src/lib/piiBenchmark.test.ts src/lib/egressFirewall.test.ts",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
