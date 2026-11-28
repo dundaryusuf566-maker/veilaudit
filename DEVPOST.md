@@ -76,6 +76,7 @@ VeilAudit was built from scratch between Nov 11 and Nov 30, 2026 for #BuildHybri
 
 ## Testing Instructions for Judges
 - **Live demo:** https://veilaudit.web.app — free, no login, no test account needed.
+- **Demo video (repo copy):** https://github.com/dundaryusuf566-maker/veilaudit/blob/main/docs/demo/VeilAudit-demo.mp4
 - **For real on-device execution:** desktop Chrome 139+, enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, relaunch, then click **Prepare Gemini Nano (on-device)** in the sidebar footer.
 - **Steps:** choose a sample → **Run Hybrid Audit** → open **Proof → Cloud Request JSON** (`detectedPiiTokensIncluded: 0`, egress-firewall stats) → toggle **Offline Demo** and re-run → toggle **Raw Cloud Output ↔ Local Re-hydrated** → **Export .md**.
 - **Source:** Firebase AI Logic runtime calls live in `src/lib/firebaseHybrid.ts`.
