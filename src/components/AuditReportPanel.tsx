@@ -29,6 +29,7 @@ interface AuditReportPanelProps {
   running: boolean;
   canRun: boolean;
   onRunAudit: () => void;
+  onOpenReceipt?: () => void;
 }
 
 function severityTextClass(severity: 'High' | 'Medium' | 'Low'): string {
@@ -78,6 +79,7 @@ export function AuditReportPanel({
   running,
   canRun,
   onRunAudit,
+  onOpenReceipt,
 }: AuditReportPanelProps) {
   const [viewMode, setViewMode] = useState<'rehydrated' | 'anonymized'>('rehydrated');
   const [clauseDisplayMode, setClauseDisplayMode] = useState<'diff' | 'separate'>('diff');
@@ -216,6 +218,17 @@ export function AuditReportPanel({
               </h2>
             </div>
 
+            <div className="flex items-center gap-2 shrink-0">
+            {onOpenReceipt && (
+              <button
+                type="button"
+                onClick={onOpenReceipt}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Privacy receipt</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownloadMarkdown}
@@ -224,6 +237,7 @@ export function AuditReportPanel({
               <Download className="w-3.5 h-3.5 text-slate-500" />
               <span>Export Report (.md)</span>
             </button>
+            </div>
           </div>
 
           <p className="text-sm text-slate-600 leading-relaxed max-w-3xl">

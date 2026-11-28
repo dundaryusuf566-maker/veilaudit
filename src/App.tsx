@@ -29,6 +29,7 @@ import { PipelineTelemetryBar } from './components/PipelineTelemetryBar';
 import { VeilAuditLogo } from './components/VeilAuditLogo';
 import { VeiledDocument } from './components/VeiledDocument';
 import { Toast } from './components/Toast';
+import { PrivacyReceiptDialog } from './components/PrivacyReceiptDialog';
 import {
   JURISDICTION_LABELS,
   ROLE_LABELS,
@@ -101,6 +102,7 @@ export function App() {
   } | null>(null);
   const [pendingRerun, setPendingRerun] = useState<boolean>(false);
   const [docView, setDocView] = useState<'original' | 'veiled'>('original');
+  const [receiptOpen, setReceiptOpen] = useState<boolean>(false);
   const [veilPlayKey, setVeilPlayKey] = useState<number>(0);
   const dismissToast = useCallback(() => setFileNotice(null), []);
   const [auditOutput, setAuditOutput] = useState<FullHybridAuditOutput | null>(null);
@@ -285,6 +287,7 @@ export function App() {
     try {
       const output = await runHybridDocumentAudit(documentText, {
         simulateOffline,
+        documentLabel,
         role,
         jurisdiction,
         redactionOptions,
@@ -991,12 +994,20 @@ export function App() {
               running={running}
               canRun={Boolean(documentText.trim()) && !running}
               onRunAudit={handleRunAudit}
+              onOpenReceipt={auditOutput ? () => setReceiptOpen(true) : undefined}
             />
           </main>
         </div>
       </div>
 
       <Toast toast={fileNotice} onDismiss={dismissToast} />
+
+      {receiptOpen && auditOutput && (
+        <PrivacyReceiptDialog
+          receipt={auditOutput.privacyReceipt}
+          onClose={() => setReceiptOpen(false)}
+        />
+      )}
 
       {consentRequest && (
         <div

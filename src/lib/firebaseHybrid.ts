@@ -31,9 +31,12 @@ import {
   type RedactionOptions,
   type RedactionResult,
 } from './privacyVault';
+import { buildPrivacyReceipt, type PrivacyReceipt } from './privacyReceipt';
 import {
   clearEgressSecrets,
+  getEgressLog,
   getEgressStats,
+  sha256Hex,
   installEgressFirewall,
   setEgressSecrets,
 } from './egressFirewall';
@@ -138,6 +141,8 @@ export interface FullHybridAuditOutput {
   consent: 'not-required' | 'approved' | 'declined';
   /** Number of extra entities found by the on-device Nano leak-audit pass. */
   nanoSecondPassAdded: number;
+  /** Value-free, shareable record of what left the device and what stayed. */
+  privacyReceipt: PrivacyReceipt;
 }
 
 interface FirebaseConfigEnv {
@@ -682,6 +687,8 @@ export async function runHybridDocumentAudit(
   rawDocument: string,
   options: {
     simulateOffline?: boolean;
+    /** Shown on the privacy receipt (withheld automatically if it contains vaulted text). */
+    documentLabel?: string;
     role?: AuditPerspectiveRole;
     jurisdiction?: AuditJurisdiction;
     redactionOptions?: RedactionOptions;
@@ -696,6 +703,7 @@ export async function runHybridDocumentAudit(
   const status = await initializeHybridFirebase();
   installEgressFirewall();
   const egressBefore = getEgressStats();
+  const egressLogStart = getEgressLog().length;
   const isOffline = Boolean(options.simulateOffline) || !status.online;
   const role: AuditPerspectiveRole = options.role ?? 'general';
   const jurisdiction: AuditJurisdiction = options.jurisdiction ?? 'GLOBAL';
@@ -1090,6 +1098,32 @@ export async function runHybridDocumentAudit(
   clearEgressSecrets();
   const egressAfter = getEgressStats();
 
+  let documentSha256 = 'unavailable';
+  try {
+    documentSha256 = await sha256Hex(rawDocument);
+  } catch {
+    // WebCrypto requires a secure context; the fingerprint is informational
+  }
+  const privacyReceipt = buildPrivacyReceipt({
+    receiptId:
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    issuedAt: new Date().toISOString(),
+    documentLabel: options.documentLabel ?? 'Untitled document',
+    documentLength: rawDocument.length,
+    documentSha256,
+    detectedLanguage: detectedLang.label,
+    vault: redaction.vault,
+    egressRequests: getEgressLog().slice(egressLogStart),
+    stages,
+    appCheck: status.appCheckActive ? `active (${status.appCheckMode})` : 'not configured',
+    consent,
+    nanoSecondPassAdded,
+    residualWarnings: redaction.residualWarnings.length,
+    cloudModelUsed: cloudReportAnonymized?.modelUsed ?? null,
+  });
+
   return {
     egress: {
       inspected: egressAfter.inspected - egressBefore.inspected,
@@ -1097,6 +1131,7 @@ export async function runHybridDocumentAudit(
     },
     consent,
     nanoSecondPassAdded,
+    privacyReceipt,
     redaction,
     triage,
     cloudReportAnonymized,

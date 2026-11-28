@@ -21,6 +21,35 @@ export class EgressBlockedError extends Error {
   }
 }
 
+export interface EgressLogEntry {
+  at: string;
+  host: string;
+  model: string;
+  bytes: number;
+  sha256: string;
+  allowed: boolean;
+  reason?: string;
+}
+
+/** SHA-256 hex digest using WebCrypto (available in browsers and Node 20+). */
+export async function sha256Hex(text: string): Promise<string> {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function describeEndpoint(url: string): { host: string; model: string } {
+  try {
+    const u = new URL(url);
+    const model = u.pathname.match(/models\/([^:/]+)/)?.[1] ?? 'unknown';
+    return { host: u.host, model };
+  } catch {
+    return { host: 'unknown', model: 'unknown' };
+  }
+}
+
 export interface EgressStats {
   inspected: number;
   blocked: number;
@@ -81,6 +110,12 @@ let installed = false;
 let activeSecrets: string[] = [];
 let activeAllowedText: string[] = [];
 const stats: EgressStats = { inspected: 0, blocked: 0 };
+const egressLog: EgressLogEntry[] = [];
+
+/** Full per-request log since page load (bodies are never stored — only hashes and sizes). */
+export function getEgressLog(): EgressLogEntry[] {
+  return egressLog.map((e) => ({ ...e }));
+}
 
 /** Sets the secrets for the current audit session (cleared by `clearEgressSecrets`). */
 export function setEgressSecrets(secrets: string[], allowedText: string[] = []): void {
@@ -126,6 +161,22 @@ export function installEgressFirewall(): void {
       const reason = body.startsWith('\u0000unsupported-body')
         ? 'unsupported request body type'
         : inspectOutboundBody(body, activeSecrets, activeAllowedText);
+      const { host, model } = describeEndpoint(url);
+      let digest = 'unavailable';
+      try {
+        digest = await sha256Hex(body);
+      } catch {
+        // WebCrypto unavailable (non-secure context); hash is informational only
+      }
+      egressLog.push({
+        at: new Date().toISOString(),
+        host,
+        model,
+        bytes: new TextEncoder().encode(body).length,
+        sha256: digest,
+        allowed: !reason,
+        reason: reason ?? undefined,
+      });
       if (reason) {
         stats.blocked += 1;
         stats.lastBlockedReason = reason;
