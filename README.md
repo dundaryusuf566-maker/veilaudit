@@ -60,7 +60,7 @@ Using **Firebase AI Logic Hybrid Inference**, **Firebase App Check**, and **Fire
 ## #BuildHybridAI 2026 — Judge Quick Start
 
 - **Live demo:** https://veilaudit.web.app (free, no login)
-- **Demo video (2:46, web + Android, English captions):** [`docs/demo/VeilAudit-demo.mp4`](docs/demo/VeilAudit-demo.mp4)
+- **Demo video (2:46, web + Android, English captions):** https://youtu.be/OF46FwE2iw8 (repo copy: [`docs/demo/VeilAudit-demo.mp4`](docs/demo/VeilAudit-demo.mp4))
 - **Best experience:** desktop Chrome 139+ with `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input` **Enabled**, then click **Prepare Gemini Nano (on-device)** in the sidebar footer once (downloads Nano via Firebase AI Logic `initializeDeviceModel()`).
 - **Without Nano:** everything still works — Stage 1 uses the deterministic on-device vault, Stage 2 falls back to cloud via `PREFER_ON_DEVICE`, and the consent dialog shows you the exact outgoing text before anything is sent.
 
