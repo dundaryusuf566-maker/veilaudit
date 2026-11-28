@@ -29,6 +29,34 @@ Using **Firebase AI Logic Hybrid Inference**, **Firebase App Check**, and **Fire
 
 ---
 
+## Platforms
+
+| | Web / Chrome (`/src`) | Android (`/android`) |
+|---|---|---|
+| Stage 1 — redaction | Gemini Nano `ONLY_ON_DEVICE` + local vault | Gemini Nano `ONLY_ON_DEVICE` (via `firebase-ai-ondevice`, ML Kit Prompt API) + Kotlin port of the local vault |
+| Stage 2 — triage | `PREFER_ON_DEVICE` | `PREFER_ON_DEVICE` (`OnDeviceConfig`) |
+| Stage 3 — deep audit | `ONLY_IN_CLOUD`, App Check (reCAPTCHA Enterprise), model cascade | `ONLY_IN_CLOUD`, App Check (debug provider), model cascade |
+| Leak guard | Egress Firewall on `fetch` + CSP | Pre-flight leak gate on every outbound prompt (the Android SDK's networking can't be intercepted) |
+| Shared backend | Same Firebase project, same AI Logic + App Check enforcement | ← same |
+
+**What we actually tested (honest status):**
+- **Web:** Chrome 156 on Windows (performance class *Very High*). Stage 1 and Stage 2 ran **on-device on Gemini Nano** (`inferenceSource: on_device`); Stage 3 ran in the cloud. Warm run: vault 5.6 s, triage 2.5 s, cloud audit ~15 s (first run ~30 s longer while Nano loads into memory).
+- **Android:** Redmi Note 12 Pro (Android, no Gemini Nano support). The app runs end-to-end: the Kotlin vault masks PII on the phone, `PREFER_ON_DEVICE` triage **falls back to the cloud** as designed, and the cloud audit returns a re-hydrated risk report. We could not test on-device Nano on Android because we don't own a supported phone (e.g. Pixel 10, Galaxy S25, Xiaomi 15); on such devices the same code path routes Stage 1–2 to Gemini Nano.
+- **iOS:** not built (no Mac available).
+
+### Build the Android app
+1. Open `android/` in Android Studio.
+2. Create `android/firebase.properties` (git-ignored):
+   ```
+   appId=1:<project-number>:android:<id>
+   apiKey=<your Firebase web API key>
+   projectId=<your-project-id>
+   senderId=<project-number>
+   ```
+3. Run on a device. The first AI request prints an App Check debug secret in Logcat (`FirebaseAppCheck`); add it under **App Check → Apps → your Android app → ⋮ → Manage debug tokens**.
+
+---
+
 ## #BuildHybridAI 2026 — Judge Quick Start
 
 - **Live demo:** https://veilaudit.web.app (free, no login)
@@ -56,7 +84,9 @@ VeilAudit was created from scratch during the #BuildHybridAI 2026 submission per
 - Firebase App Check (reCAPTCHA Enterprise in production, debug tokens only for localhost) with limited-use tokens, and Remote Config for the deep-audit, fallback, and triage model names (model cascade with timeouts).
 - Role & jurisdiction-aware audits (incl. Türkiye/KVKK and a Turkish lease sample), word-level redline diff, negotiation email, Markdown export, one-click Shred.
 - "What the cloud sees" veil view, calm Geist-based UI with reduced-motion-aware micro-interactions.
-- 24 automated unit tests, including the PII benchmark and Egress Firewall tests.
+- 25 automated unit tests, including the PII benchmark, Egress Firewall and Privacy Receipt tests.
+- **Privacy Receipt:** a downloadable, value-free record of every audit (SHA-256 of each outbound request, what stayed on the device, safeguards).
+- **Android app** (Kotlin + Jetpack Compose) on the same Firebase project: Kotlin port of the vault, `firebase-ai-ondevice` hybrid inference, App Check, pre-flight leak gate, model cascade.
 
 ---
 

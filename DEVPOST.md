@@ -43,6 +43,11 @@ VeilAudit executes a verifiable **4-stage Hybrid AI pipeline** inside the browse
 
 On our synthetic EN/TR benchmark, layers 1–2 alone mask 59/59 structured or labelled spans with Nano off; unlabelled foreign names are surfaced to the user instead of being sent silently.
 
+## Platforms & What We Tested
+- **Web / Chrome:** verified on Chrome 156 (Windows). Gemini Nano ran Stage 1 (PII extraction) and Stage 2 (triage) on-device; only the veiled text went to Gemini 3.6 Flash in the cloud.
+- **Android:** a Kotlin + Compose app on the same Firebase project using `firebase-ai-ondevice` (`OnDeviceConfig` with `ONLY_ON_DEVICE` / `PREFER_ON_DEVICE`). Tested end-to-end on a Redmi Note 12 Pro, which has no Gemini Nano support — so the Kotlin vault protects PII locally and Firebase AI Logic falls back to the cloud for triage, exactly as designed. On Nano-capable phones the same code runs Stages 1–2 on-device; we did not have such a device to verify it.
+- **Privacy Receipt:** every audit produces a shareable, value-free receipt with the SHA-256 of each outbound request so anyone can verify what left the device.
+
 ## How We Built It
 - **Firebase AI Logic (`firebase/ai`):** Single unified SDK orchestrating `InferenceMode.ONLY_ON_DEVICE`, `InferenceMode.PREFER_ON_DEVICE`, and `InferenceMode.ONLY_IN_CLOUD`, reading live `response.inferenceSource` (`on_device` vs `in_cloud`) for the real-time execution telemetry bar, and enforcing typed `Schema.object` cloud outputs.
 - **Firebase App Check (`firebase/app-check`):** Enabled `ReCaptchaEnterpriseProvider` with `isTokenAutoRefreshEnabled: true`, debug token support for local/judge verification, and `useLimitedUseAppCheckTokens: true` passed to `getAI()`.
