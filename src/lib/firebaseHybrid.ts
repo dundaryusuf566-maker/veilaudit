@@ -171,14 +171,15 @@ function readEnvConfig(): FirebaseConfigEnv {
     appId: env.VITE_FIREBASE_APP_ID?.trim() || '',
     recaptchaSiteKey: env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?.trim() || '',
     debugToken: env.VITE_APP_CHECK_DEBUG_TOKEN?.trim() || '',
-    defaultCloudModel: env.VITE_CLOUD_MODEL?.trim() || 'gemini-3.6-flash',
+    defaultCloudModel: env.VITE_CLOUD_MODEL?.trim() || 'gemini-3.5-flash-lite',
   };
 }
 
 let cachedApp: FirebaseApp | null = null;
 let cachedAppCheck: AppCheck | null = null;
 let cachedAI: AI | null = null;
-let cachedCloudModel = 'gemini-3.6-flash';
+let cachedCloudModel = 'gemini-3.5-flash-lite';
+let nanoWarmUpStarted = false;
 /** Fast cloud model used when the primary deep-audit model is slow or unavailable. */
 let cachedFallbackModel = 'gemini-3.5-flash-lite';
 /** Cloud model used only when Stage 2 triage cannot run on-device. */
@@ -406,6 +407,16 @@ export async function initializeHybridFirebase(): Promise<HybridRuntimeStatus> {
     });
   }
 
+  // Warm Gemini Nano in the background (through Firebase AI Logic, on-device only)
+  // so the first audit doesn't pay the model-load cost.
+  if (!nanoWarmUpStarted && chromeNanoAvailability === 'available' && chromePromptApiAvailable) {
+    nanoWarmUpStarted = true;
+    const warmModel = getGenerativeModel(cachedAI, { mode: InferenceMode.ONLY_ON_DEVICE });
+    void warmModel.generateContent('Reply with OK.').catch(() => {
+      nanoWarmUpStarted = false;
+    });
+  }
+
   return {
     firebaseConfigured: true,
     appCheckActive: Boolean(cachedAppCheck),
@@ -621,53 +632,6 @@ export async function extractTextFromImageOnDevice(file: File): Promise<{
       }
     } catch {
       // Fall through to direct Chrome Prompt API if available
-    }
-  }
-
-  // Path B: Direct Chrome Multimodal Prompt API (works even before Firebase .env.local setup)
-  if (typeof window !== 'undefined') {
-    const w = window as unknown as {
-      LanguageModel?: {
-        create?: (opts?: {
-          expectedInputs?: Array<{ type: 'text' | 'image' | 'audio' }>;
-        }) => Promise<{
-          prompt: (input: unknown) => Promise<string>;
-          destroy?: () => void;
-        }>;
-      };
-    };
-
-    if (typeof w.LanguageModel?.create === 'function') {
-      try {
-        const session = await w.LanguageModel.create({
-          expectedInputs: [{ type: 'text' }, { type: 'image' }],
-        });
-        try {
-          const bitmap = await createImageBitmap(file);
-          const out = await session.prompt([
-            {
-              role: 'user',
-              content: [
-                { type: 'text', value: instruction },
-                { type: 'image', value: bitmap },
-              ],
-            },
-          ]);
-          bitmap.close();
-          const cleaned = String(out ?? '').trim();
-          if (cleaned) {
-            return {
-              text: cleaned,
-              latencyMs: Math.max(1, Math.round(performance.now() - start)),
-              engine: 'chrome_prompt_api',
-            };
-          }
-        } finally {
-          session.destroy?.();
-        }
-      } catch {
-        // Fall through to clear guidance error below
-      }
     }
   }
 

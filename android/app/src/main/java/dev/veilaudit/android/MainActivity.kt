@@ -99,7 +99,12 @@ private fun AuditScreen() {
             SAMPLES.keys.forEach { key ->
                 FilterChip(selected = key == sample, onClick = {
                     sample = key; text = SAMPLES.getValue(key).third; outcome = null; showVeiled = false
-                }, label = { Text(key, fontSize = 12.sp) })
+                }, label = { Text(key, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PineSoft,
+                        selectedLabelColor = Pine,
+                    ),
+                )
             }
         }
 

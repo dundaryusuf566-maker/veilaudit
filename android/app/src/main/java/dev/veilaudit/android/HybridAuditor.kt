@@ -112,7 +112,7 @@ class HybridAuditor {
         var report: JSONObject? = null
         var usedModel: String? = null
         var error: String? = null
-        for ((modelName, timeout) in listOf("gemini-3.6-flash" to 45_000L, "gemini-3.5-flash-lite" to 90_000L)) {
+        for ((modelName, timeout) in listOf("gemini-3.5-flash-lite" to 60_000L, "gemini-3.6-flash" to 60_000L)) {
             try {
                 val model = ai.generativeModel(modelName = modelName, generationConfig = jsonConfig)
                 val text = withTimeoutOrNull(timeout) { model.generateContent(auditPrompt).text }

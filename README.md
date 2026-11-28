@@ -8,7 +8,7 @@ Using **Firebase AI Logic Hybrid Inference**, **Firebase App Check**, and **Fire
 
 1. **Stage 1 — `InferenceMode.ONLY_ON_DEVICE` (Interactive On-Device PII Vault + Multimodal OCR):** Supports drag-and-drop **PDFs** (parsed 100% locally), **photographed paper contracts/medical bills** (transcribed strictly on-device via Chrome Gemini Nano Multimodal — zero pixels uploaded), and text. Masks names, parties, emails, phones, IBANs, SSNs/TCKNs, card numbers, addresses, and amounts into local placeholders—with **human-in-the-loop custom secret masking**, 1-click unmasking, and a **Semantic Range Mode** (`[AMOUNT_1 (~$10k-$25k)]`) that lets cloud AI spot overpriced fees or 2× deposits without ever seeing exact figures.
 2. **Stage 2 — `InferenceMode.PREFER_ON_DEVICE` (Instant Triage & Offline Resilience):** Classifies the document and surfaces immediate red flags on-device with zero cloud latency and zero token cost — remaining 100% functional even when completely offline, while transparently falling back to cloud when on-device inference isn't supported.
-3. **Stage 3 — `InferenceMode.ONLY_IN_CLOUD` + App Check (Role & Jurisdiction-Aware Deep Risk Audit):** After passing a `verifyZeroLeakage()` safety gate, a residual-leak scanner, an optional human consent step, and a network-level **Egress Firewall**, the scrubbed document is audited from the user's chosen **perspective** (*Contractor, Tenant, Patient, Employee, Startup*) and **jurisdiction** (*US, EU/GDPR, Türkiye/KVKK, UK, Global*) via Firebase App Check–protected **Gemini 3.6 Flash** with structured JSON `Schema` output (automatic fallback to **Gemini 3.5 Flash-Lite**; both configurable live via Remote Config).
+3. **Stage 3 — `InferenceMode.ONLY_IN_CLOUD` + App Check (Role & Jurisdiction-Aware Deep Risk Audit):** After passing a `verifyZeroLeakage()` safety gate, a residual-leak scanner, an optional human consent step, and a network-level **Egress Firewall**, the scrubbed document is audited from the user's chosen **perspective** (*Contractor, Tenant, Patient, Employee, Startup*) and **jurisdiction** (*US, EU/GDPR, Türkiye/KVKK, UK, Global*) via Firebase App Check–protected **Gemini 3.5 Flash-Lite** with structured JSON `Schema` output. The model is set live through Remote Config (`cloud_model_name`), e.g. switching to Gemini 3.6 Flash without a redeploy, with an automatic timeout fallback.
 4. **Stage 4 — Local Vault Re-hydration, Markdown Export & Zero-Persistence Shred:** Restores the user's real entities exclusively inside browser RAM, lets judges toggle **Local Re-hydrated** ↔ **Raw Cloud Output**, exports a clean `.md` audit report, and offers a 1-click **Shred** button to zeroize all sensitive session memory instantly.
 
 ---
@@ -146,7 +146,7 @@ VITE_FIREBASE_APP_ID=...
 # Use either a reCAPTCHA Enterprise site key OR a Firebase App Check debug token for local dev
 VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=
 VITE_APP_CHECK_DEBUG_TOKEN=true
-VITE_CLOUD_MODEL=gemini-3.6-flash
+VITE_CLOUD_MODEL=gemini-3.5-flash-lite
 ```
 
 Start the dev server:
